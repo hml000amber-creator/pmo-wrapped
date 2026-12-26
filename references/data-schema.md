@@ -1,5 +1,9 @@
 # 多工作台数据说明
 
+## 统计期
+
+2026 年社区版统一统计本机当地时间 1 月 1 日至 12 月 27 日，含首尾两天。提前生成仅含运行时已有的记录。12 月 28 日起重新生成可补齐 27 日全天。首末记录日只表示可核验用量的覆盖范围，活跃日只计有正用量的日期。其他年份按自然年统计。meta.period.start 和 meta.period.end 表示统计边界，totals.firstDay 和 totals.lastDay 保留实际用量日期。按明细时间或已归档日期筛选，已知跨统计边界且无法拆分的会话汇总不计入。旧汇总无法安全裁切时须重新扫描。
+
 ## 默认模式 ai-wrapped/multi-v3
 
 默认输出保留 meta、totals、daily、models、projectStats，增加 quality 以及每个来源的 daily、models、projectStats、tools、quality、errors。仅保留有正用量的工作台。只在当前用户的已知目录匹配文件，平台路径和版本变化可能导致遗漏。
@@ -11,7 +15,7 @@
 | antigravity | ~/.gemini/antigravity 系列及 T3 对应的 brain/*/.system_generated/logs。优先 transcript.jsonl，缺失时用 transcript_full.jsonl。同一会话的相同步骤计一次，包含 PLANNER_RESPONSE 和 CHECKPOINT，合并直接输入、缓存和输出。不解析私有二进制格式。 |
 | claude | ~/.claude/projects。按 message.id 对各 Token 字段取增量。包含子代理。桌面端指向同一批日志时只读一份。 |
 | gemini | ~/.gemini/tmp/*/chats 中有时间和用量的 Gemini CLI 消息。优先 total。无用量的 a2a-server 占位记录忽略。 |
-| cursor | Cursor 的 globalStorage/state.vscdb，读取 bubbleId 的输入输出计数，缺时间的消息仅允许同年会话归档。 |
+| cursor | Cursor 的 globalStorage/state.vscdb，读取 bubbleId 的输入输出计数，缺时间的消息仅允许起止日期均在统计期内的同年会话归档。 |
 | zcode / opencode | ~/.zcode/cli/db/db.sqlite 和 ~/.local/share/opencode 下的数据库或旧消息目录。按消息 ID 去重，优先 tokens.total。OpenCode 旧格式分列缓存和推理。ZCode 输入包含缓存。 |
 | deepseek / goose | ~/.deepseek/sessions 或 ~/.local/share/goose/sessions 中带时间的会话总量。 |
 | qoder / cline | Qoder 的 local.db 消息计数，Cline 或 Roo Code 任务的 API 请求用量。 |
@@ -38,15 +42,15 @@ CC Switch 本机 usage_daily_rollups 只补 Claude Code 和 Gemini CLI 缺失用
 以上为格式示例，不用于实际年报。也可用英文列名 date,platform,model,total_tokens。平台列可选，建议使用平台官方名称。
 
 - UTF-8 CSV 首行为列名，JSON 支持单条、数组、data 列表和 [OpenAI Usage API](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage) 的 completions 分桶 `data[].results[]`，JSONL 每行一个请求。可把多个分页分别导入。请先去除总计行，避免一份文件同时含明细和汇总。
-- 日期用 `date`、`timestamp`、`created_at` 或 `start_time`。日期按原日，带时区时间和秒、毫秒时间戳按本机时区，分桶按起始日。跨时区或跨日汇总可能错位。支持 `model`、`model_name`，缺失或不识别时合并为「模型未标明」。
+- 日期用 `date`、`timestamp`、`created_at` 或 `start_time`。日期按原日，带时区时间和秒、毫秒时间戳按本机时区，时间戳优先于单独的日期列。分桶按起始日归档，end_time 为不含端点的结束时间，跨统计边界的整桶跳过。跨时区或跨日汇总可能错位。支持 `model`、`model_name`，缺失或不识别时合并为「模型未标明」。
 - 用量填写 `total_tokens` 或 `input_tokens` 与 `output_tokens`，也支持 `prompt_tokens` 与 `completion_tokens`、嵌套 usage。OpenAI 输入已含缓存，`input_cached_tokens` 不再相加。Anthropic 分列的 `cache_read_input_tokens` 和 `cache_creation_input_tokens` 单独计入。优先明确总量。可选 `cost_usd`、`total_cost_usd`，只有完整计入的行保留原始金额。差额缺少分项，按缺价规则估算。
-- 同一批文件先按内容去重，再在同一平台内按 `request_id` 或 `response_id` 去重，冲突时停止。无请求编号的文件内部按行求和。多个默认文件存在相同平台、日期和模型系列的汇总，取较大一份与已去重的请求合计比较，取较大值。分批导出时建议保留请求编号。无有效行的文件会中止提取。
+- 同一批文件先按内容去重，再在同一平台内按 `request_id` 或 `response_id` 去重，冲突时停止。无请求编号的文件内部按行求和。多个默认文件存在相同平台、日期和模型系列的汇总，取较大一份与已去重的请求合计比较，取较大值。分批导出时建议保留请求编号。无有效行的文件会中止提取。有效但在统计期外的记录只计入 outOfRange。
 - Codex 先按天扣除本机明细，再用同年缺少逐日用量的会话汇总抵扣剩余量。全部按 Codex 应用维度核对，防止模型别名导致重复。其他 API 记录依次核对网关和文件，按同日模型系列抵扣已选工作台及先前纳入的用量。未标明模型时保守匹配当天余量。独立文件不做这一步。汇总只能近似去重，不同来源的真实独立用量可能被抵扣，跨日记录也可能重复。
 - 本机「覆盖」和 `meta.reconciliation` 展示文件去重后读到、可能重叠及新增的 Tokens。公开页仅接收计入后的汇总及补差、独立用量数字。账号、请求 ID、导入路径、原始行和被抵扣金额均不随报告分享。导入不会补造会话、指令、项目或关键词。ChatGPT 网页及桌面版对话导出和仅含金额的账单不能直接用于 Token 统计。
 
 ## 用量范围
 
-- quality 明细按消息、请求或步骤归日。历史日汇总沿用本机记录日期。会话汇总按创建日及索引模型归档，年内跨日会话会影响月度分布。仅有跨年会话汇总、缺少明细时，指定年份将跳过该笔。
+- quality 明细按消息、请求或步骤归日。历史日汇总沿用本机记录日期。会话汇总按创建日及索引模型归档，年内跨日会话会影响月度分布。2026 年仅有会话汇总、缺少明细时，跳过跨期或缺少结束日期的汇总。
 - totals.activeDays 是有正用量记录的日期数。若全部来源均无可核验的用量，停止生成并提示检查年份、日志权限或导入文件。主会话只统计可辨识的独立 ID，历史日汇总缺少会话数。项目按目录末级名称合并，同一工作区可能含多个项目。未标明目录的会话计入用量，排除在项目数之外。
 - 仅在内存中做本机分词，词云只保留同一工作台至少两条指令出现过的词，来源内按频次取前 300 个。任务类型沿用关键词规则。成本卡按下方规则核算。按已知结构解析元数据，不读取密钥或上传文件。仅本机来源，工作台被清理、转接、迁移或仅云端保留的区间可能不全。
 - 新增工作台时注册独立 reader，明确时间、主键、缓存语义和复用关系。用隔离的 --home 夹具验证活动、缺失、重复记录和跨年。

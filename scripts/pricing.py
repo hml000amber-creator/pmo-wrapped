@@ -25,7 +25,7 @@ def estimate(parts,prices):
         return ZERO
     return sum(n*(r or ZERO) for n,r in zip(parts,prices))/1000000
 
-def read_ledger(home):
+def read_ledger(home,period=None):
     issues=Counter()
     path=home/'.cc-switch'/'cc-switch.db'
     rates,ledger={},defaultdict(list)
@@ -51,6 +51,8 @@ def read_ledger(home):
                     cols='lower(app_type),'+','.join(k if k in keys else 'NULL' for k in fields)
                     # SQLite compares a TEXT epoch as greater than any number.
                     when='date' if daily else """case
+                      when created_at glob '????-??-??*' and lower(substr(trim(created_at),-1))!='z'
+                           and instr(substr(created_at,11),'+')=0 and instr(substr(created_at,11),'-')=0 then date(created_at)
                       when created_at glob '????-??-??*' then date(created_at,'localtime')
                       when cast(created_at as real)>1e11 then date(cast(created_at as real)/1000,'unixepoch','localtime')
                       when cast(created_at as real)>0 then date(cast(created_at as real),'unixepoch','localtime') end"""
@@ -63,6 +65,8 @@ def read_ledger(home):
                     request='request_id' if not daily and 'request_id' in keys else 'NULL'
                     seen=set()
                     for day,key,m,i,o,r,w,c,rid in db.execute(f'select {when},{cols},{charge},{request} from {table} where {valid}'):
+                        if period and (not isinstance(day,str) or not period['start']<=day<=period['end']):
+                            continue
                         if (key,day) in archived or not day or (rid and (key,rid) in seen):
                             continue
                         try:

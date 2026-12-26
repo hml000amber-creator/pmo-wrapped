@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {parseArgs} from 'node:util';
-import {protect} from './privacy.mjs';
+import {protect,applyPeriod} from './privacy.mjs';
 import {crossView,derive,makePayload} from '../assets/share-data.mjs';
 
 const origin='https://2026.laoyao.cn';
@@ -29,6 +29,7 @@ export async function submit(args, {
   const custom=process.env.AI_WRAPPED_SHARE_URL;
   if(custom&&custom.replace(/\/+$/,'')!==origin)stop('自动提交仅支持官方排行榜，请核对自建服务配置。');
   const raw=protect(JSON.parse(fs.readFileSync(v.data,'utf8')));
+  if(!applyPeriod(raw,2026))stop('请按 2026 年统计期重新生成并确认预览。');
   const {firstDay,lastDay}=raw.totals;
   if(raw.meta.demo!==false||!['multi','claude-code'].includes(raw.meta.source)||
      ![firstDay,lastDay].every(d=>/^\d{4}-\d\d-\d\d$/.test(d))||firstDay.slice(0,4)!==lastDay.slice(0,4))

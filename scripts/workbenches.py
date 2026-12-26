@@ -16,7 +16,7 @@ from urllib.parse import unquote
 # -I removes the script directory from sys.path.
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from pricing import account, amount, by_model, add_parts, read_ledger
-from usage_import import Entry, read_exports, reconcile, model_name
+from usage_import import Entry, read_exports, reconcile, model_name, report_period
 sys.path.pop(0)
 
 parser = argparse.ArgumentParser(description='AI 年度报告 · 本地工作台统计')
@@ -35,6 +35,18 @@ support = home / ('Library/Application Support' if sys.platform == 'darwin' else
 year = args.year
 if year is not None and not 1970 <= year <= 9999:
     parser.error('年份须为四位数字')
+period = report_period(year)
+first_day = date.fromisoformat(period['start']) if period else date(1970,1,1)
+last_day = date.fromisoformat(period['end']) if period else date.max
+
+def in_period(dt):
+    return dt is not None and first_day <= dt.date() <= last_day
+
+def complete_session(start,end):
+    # A cumulative snapshot cannot be apportioned across either boundary.
+    a,b=stamp(start),stamp(end)
+    return in_period(a) and in_period(b) and a.year==b.year
+
 custom = '--home' in sys.argv or any(a.startswith('--home=') for a in sys.argv)
 def config(key, default):
     return Path(os.environ[key]).expanduser() if not custom and os.environ.get(key) else home/default
@@ -146,7 +158,7 @@ class Detail:
 
     def prompt(self,ts,sid,text,first=False):
         dt=stamp(ts)
-        if dt and (not year or dt.year==year) and isinstance(text,str) and text.strip():
+        if in_period(dt) and isinstance(text,str) and text.strip():
             self.prompts.append((dt,sid,text[:30000],first))
 
     def record(self,dt,sid,sub,n,kind,m,proj,parts,turn):
@@ -298,7 +310,7 @@ class Source:
 
     def add(self, when, sid, tokens=0, model='', cwd='', sub=False, kind='明细', uid=None, calls=(), parts=None, turn=None, text=None):
         dt = stamp(when)
-        if not dt or (year and dt.year != year) or dt.year < 1970:
+        if not in_period(dt):
             return
         if uid:
             if uid in self.seen:
@@ -355,10 +367,10 @@ def codex():
         for sid,text,level in rows(db,'select id,substr(first_user_message,1,30000),'+effort+' from threads where tokens_used>0'):
             if sid not in state:
                 continue
-            start,_,_,_,_,sub=state[sid]
-            if not stamp(start) or (year and stamp(start).year!=year):
+            start,end,_,_,_,sub=state[sid]
+            if not in_period(stamp(start)):
                 continue
-            if level:
+            if level and (year!=2026 or complete_session(start,end)):
                 source.detail.hist['efforts'][label(level)]+=1
             if not sub:
                 firsts[sid]=text
@@ -377,6 +389,7 @@ def codex():
         sid = cwd = model = ''
         sub = False
         counters, usage, calls = [], [], []
+        first_increment = {}
         prompts,explicit,compacts=[],[],[]
         start = None
         for obj in records(f,(b'session_meta',b'turn_context',b'token_count',b'token_usage_record',b'function_call"',b'custom_tool_call"',b'"user"',b'user_message',b'compacted')):
@@ -387,13 +400,21 @@ def codex():
             if t == 'session_meta' and not sid:
                 sid = p.get('id') or p.get('session_id')
                 cwd,start,sub = p.get('cwd'),p.get('timestamp') or ts,'subagent' in str(p.get('source'))
-            elif t == 'turn_context':
+                continue
+            dt=stamp(ts)
+            if dt and dt.date()>last_day:
+                continue
+            if t == 'turn_context':
                 model = p.get('model') or model
             elif t == 'event_msg' and p.get('type') == 'token_count':
                 info = p.get('info') or {}
                 total = (info.get('total_token_usage') or {}).get('total_tokens')
-                if total is not None:
+                if total is not None and dt:
+                    if not counters:
+                        first_increment=info.get('last_token_usage') or {}
                     counters.append((ts,number(total),model,tokens(info['total_token_usage'])))
+            elif not in_period(dt):
+                continue
             elif t == 'token_usage_record':
                 usage.append((ts,number((p.get('usage') or {}).get('total_tokens')),p.get('model') or model,p.get('response_id'),tokens(p.get('usage') or {})))
             elif t=='response_item' and p.get('role')=='user':
@@ -412,13 +433,18 @@ def codex():
                     args={'patchPaths':re.findall(r'^\*\*\* (?:Add|Update|Delete) File: (.+)$',str(p.get('input','')),re.M)}
                 calls.append((ts,p.get('name'),p.get('call_id'),args))
         sid = sid or f.stem[-36:]
-        if sid in handled or not (counters or usage or start):
+        # Keep earlier counters solely as the baseline of an in-period delta.
+        if counters and not any(in_period(stamp(row[0])) for row in counters):
+            counters=[]
+        if sid in handled or not (counters or usage or in_period(stamp(start)) or calls or prompts or explicit or compacts):
             continue
         info = state.get(sid)
         if info:
             start,end,dbtokens,fallback,cwd,sub = info
+            if not complete_session(start,end):
+                dbtokens=0
             # A partial rollout may have lost its prefix. Choose one total per thread.
-            if dbtokens and not counters and usage and stamp(start) and stamp(end) and stamp(start).year==stamp(end).year:
+            if dbtokens and not counters and usage:
                 distinct={}
                 for row in usage:
                     if row[3]:
@@ -427,7 +453,7 @@ def codex():
                     usage=list(distinct.values())
                 else:
                     usage=[]
-            if dbtokens and (counters and max(r[1] for r in counters)<dbtokens or not counters and not usage) and stamp(start) and stamp(end) and stamp(start).year == stamp(end).year:
+            if dbtokens and (counters and max(r[1] for r in counters)<dbtokens or not counters and not usage):
                 # Keep real calls and prompts even when the index is the only complete token counter.
                 partial.setdefault(sid,(explicit or prompts,calls,compacts))
                 continue
@@ -439,12 +465,26 @@ def codex():
         if not sub:
             for ts,text in (explicit or prompts):
                 source.detail.prompt(ts,sid,text)
-        source.detail.metrics['compactions']+=sum(1 for ts in compacts if stamp(ts) and (not year or stamp(ts).year==year))
+        source.detail.metrics['compactions']+=len(compacts)
         for ts,name,cid,inp in calls:
             source.add(ts,sid,sub=sub,calls=[(name,inp)],uid=('tool',cid) if cid else None)
         if counters:
             prev = 0
             last=(0,)*5
+            began=stamp(start)
+            if began and began.date()<first_day and in_period(stamp(counters[0][0])):
+                # The prior year's running total is missing. Use the first observed
+                # total only as a baseline, never as this year's first increment.
+                ts,prev,m,last=counters[0]
+                parts=tokens(first_increment)
+                n=number(first_increment.get('total_tokens')) or sum(parts[:4])
+                if 0<n<=prev:
+                    source.add(ts,sid,n,m or fallback,cwd,sub,parts=parts)
+                elif usage:
+                    # Independent request rows supersede ambiguous running totals.
+                    counters=[]
+                elif prev:
+                    source.errors['跨期首笔累计缺少基线，已排除']+=1
             for ts,n,m,fields in counters:
                 if n < prev:
                     continue
@@ -452,15 +492,15 @@ def codex():
                     source.add(ts,sid,n-prev,m or fallback,cwd,sub,parts=tuple(a-b for a,b in zip(fields,last)))
                     last=fields
                 prev = n
-        else:
+        if not counters:
             for ts,n,m,rid,fields in usage:
                 source.add(ts,sid,n,m or fallback,cwd,sub,uid=('response',rid) if rid else None,parts=fields)
     for sid,(start,end,n,m,cwd,sub) in state.items():
         if sid in handled or not n or not stamp(start):
             continue
-        if year and stamp(end) and stamp(start).year != stamp(end).year:
-            if stamp(start).year <= year <= stamp(end).year:
-                source.errors['跨年且无分日数据，已排除'] += 1
+        if year and (stamp(end) or year==2026) and not complete_session(start,end):
+            if in_period(stamp(start)) or in_period(stamp(end)):
+                source.errors['跨期或缺失结束日期的汇总已排除'] += 1
             continue
         source.add(start,sid,n,m,cwd,sub,'会话汇总')
         ps,cs,comp=partial.get(sid,([],[],[]))
@@ -472,7 +512,7 @@ def codex():
                 source.detail.prompt(start,sid,firsts[sid],first=True)
         for ts,name,cid,inp in cs:
             source.add(ts,sid,sub=sub,calls=[(name,inp)],uid=('tool',cid) if cid else None)
-        source.detail.metrics['compactions']+=sum(1 for ts in comp if stamp(ts) and (not year or stamp(ts).year==year))
+        source.detail.metrics['compactions']+=len(comp)
 
 def antigravity():
     roots = [home/'.gemini'/x for x in ('antigravity','antigravity-cli','antigravity-ide','antigravity-backup')]
@@ -498,17 +538,17 @@ def antigravity():
                     continue
                 for i,o in enumerate(records(f,(b'input_tokens',b'output_tokens',b'USER_INPUT',b'PLANNER_RESPONSE'))):
                     k = o.get('type')
-                    if k not in ('PLANNER_RESPONSE','CHECKPOINT','USER_INPUT') or not o.get('created_at'):
+                    if k not in ('PLANNER_RESPONSE','CHECKPOINT','USER_INPUT') or not in_period(stamp(o.get('created_at'))):
                         continue
                     usable = True
-                    if k=='USER_INPUT' and not sub and stamp(o['created_at']) and (not year or stamp(o['created_at']).year==year):
+                    if k=='USER_INPUT' and not sub:
                         source.detail.metrics['images']+=len(o.get('media') or [])
                     n = sum(number(o.get(a)) for a in ('input_tokens','cache_read_tokens','cache_write_tokens','output_tokens'))
                     source.add(o['created_at'],sid,n,o.get('model'),cwd,sub,uid=(sid,o.get('step_index',i)),
                                parts=split_usage(o.get('input_tokens'),o.get('output_tokens'),o.get('cache_read_tokens'),o.get('cache_write_tokens')),
                                text=content_text(o.get('content')) if k=='USER_INPUT' else None,turn=k=='PLANNER_RESPONSE',
                                calls=[(c.get('name'),c.get('args')) for c in o.get('tool_calls') or [] if isinstance(c,dict)])
-                    if k=='CHECKPOINT' and (not year or (stamp(o['created_at']) and stamp(o['created_at']).year==year)):
+                    if k=='CHECKPOINT':
                         source.detail.metrics['compactions']+=1
                 if usable:
                     done.add(sid)
@@ -520,23 +560,38 @@ def antigravity():
 def claude():
     root = config('CLAUDE_CONFIG_DIR','.claude')/'projects'
     best = {}
+    def advance(mid,u):
+        cur = [number(u.get(k)) for k in ('input_tokens','output_tokens','cache_read_input_tokens','cache_creation_input_tokens')]
+        cur.append(number((u.get('output_tokens_details') or {}).get('thinking_tokens')))
+        old = best.get(mid,[0]*5)
+        best[mid] = [max(v,w) for v,w in zip(old,cur)]
+        delta=[v-w for v,w in zip(best[mid],old)]
+        return old,delta
     seen=set()
     for f in sorted(root.rglob('*.jsonl'),key=lambda p:'subagents' in p.parts):
         sub = 'subagents' in f.parts
         for i,o in enumerate(records(f,(b'"assistant"',b'"user"',b'"cost-state"',b'compact_boundary'))):
-            if o.get('type')=='cost-state' and not sub and (not year or not stamp(o.get('timestamp')) or stamp(o['timestamp']).year==year):
+            ts = o.get('timestamp')
+            dt = stamp(ts)
+            if o.get('type')=='cost-state' and not sub and (in_period(dt) or (year!=2026 and not dt)):
                 c=source.detail.costs[f.stem]
                 for k,alias in [('totalCostUSD','costUSD'),('totalLinesAdded','linesAdded'),('totalLinesRemoved','linesRemoved')]:
                     v=amount(o.get(k))
                     if v is not None:
                         c[alias]=max(c[alias],float(v) if alias=='costUSD' else int(v))
                 continue
-            if o.get('subtype')=='compact_boundary' and stamp(o.get('timestamp')) and (not year or stamp(o['timestamp']).year==year):
-                source.detail.metrics['compactions']+=1
-            ts = o.get('timestamp')
-            if o.get('type') not in ('user','assistant') or not ts:
+            if not in_period(dt):
+                # A message may stream across midnight. Retain its earlier
+                # counters only, without collecting old activity or prompts.
+                if dt and dt.date()<first_day and o.get('type')=='assistant' and not o.get('isApiErrorMessage'):
+                    m=o.get('message') or {}
+                    mid=m.get('id') or o.get('uuid')
+                    if mid and m.get('usage') and m.get('model')!='<synthetic>':
+                        advance(mid,m['usage'])
                 continue
-            if not stamp(ts) or (year and stamp(ts).year!=year) or o.get('uuid') in seen:
+            if o.get('subtype')=='compact_boundary':
+                source.detail.metrics['compactions']+=1
+            if o.get('type') not in ('user','assistant') or o.get('uuid') in seen:
                 continue
             if o.get('uuid'):
                 seen.add(o['uuid'])
@@ -567,11 +622,7 @@ def claude():
             if not u:
                 continue
             mid = m.get('id') or o.get('uuid') or (sid,i)
-            cur = [number(u.get(k)) for k in ('input_tokens','output_tokens','cache_read_input_tokens','cache_creation_input_tokens')]
-            cur.append(number((u.get('output_tokens_details') or {}).get('thinking_tokens')))
-            old = best.get(mid,[0]*5)
-            best[mid] = [max(v,w) for v,w in zip(old,cur)]
-            delta=[v-w for v,w in zip(best[mid],old)]
+            old,delta=advance(mid,u)
             n=sum(delta[:4])
             if n:
                 owner=f.parent.parent.name if sub else sid
@@ -662,7 +713,7 @@ def opencode(zcode=False):
                     left join session s on s.id=p.session_id where json_valid(p.data)
                     and json_extract(p.data,'$.type') in ('tool','text','compaction')'''
             for sid,ts,k,tool,status,text,path,cmd in rows(db,sql):
-                if not stamp(ts) or (year and stamp(ts).year!=year):
+                if not in_period(stamp(ts)):
                     continue
                 if k=='tool':
                     record_tool(tool,dict(file_path=path,command=cmd),status)
@@ -680,7 +731,7 @@ def opencode(zcode=False):
             cwd,sub = sessions.get(sid, ((m.get('path') or {}).get('cwd'),False))
             ts=(m.get('time') or {}).get('created')
             open_message(m,sid,ts,cwd,sub,zcode)
-            if not stamp(ts) or (year and stamp(ts).year!=year):
+            if not in_period(stamp(ts)):
                 continue
             for part in (root/'storage/part'/f.stem).glob('*.json'):
                 for b in records(part):
@@ -703,7 +754,7 @@ def cursor():
                 where key like 'bubbleId:%' and json_valid(value)"""):
         sid = key.split(':')[1]
         start,end,sub = lookup.get(sid,(None,None,False))
-        if not ts and (not stamp(start) or not stamp(end) or stamp(start).year != stamp(end).year):
+        if not ts and not complete_session(start,end):
             continue
         n = (number(inp)+number(out)) if role==2 else 0
         if n or role==1:
@@ -732,8 +783,10 @@ def deepseek():
             if not m.get('message_count') and not m.get('total_tokens'):
                 continue
             start,end=stamp(m.get('created_at')),stamp(m.get('updated_at'))
-            if year and start and end and start.year != end.year:
-                source.errors['跨年汇总已排除'] += 1
+            if not in_period(start):
+                continue
+            if year and (end or year==2026) and not in_period(end):
+                source.errors['跨期或缺失结束日期的汇总已排除'] += 1
                 continue
             for msg in o.get('messages') or []:
                 if msg.get('role')=='user':
@@ -757,8 +810,11 @@ def craft():
 def goose():
     for sid,ts,end,n in rows(home/'.local/share/goose/sessions/sessions.db',
                        'select id,created_at,updated_at,accumulated_total_tokens from sessions'):
-        if year and stamp(ts) and stamp(end) and stamp(ts).year!=stamp(end).year:
-            source.errors['跨年汇总已排除'] += 1
+        if not in_period(stamp(ts)):
+            continue
+        end=stamp(end)
+        if year and (end or year==2026) and not in_period(end):
+            source.errors['跨期或缺失结束日期的汇总已排除'] += 1
             continue
         source.add(ts,sid,n,kind='会话汇总')
 
@@ -787,7 +843,7 @@ def proxy_entries(keys):
         if app not in keys:
             continue
         dt=stamp(day)
-        if not dt or (year and dt.year!=year):
+        if not in_period(dt):
             continue
         for model,parts,cost in items:
             yield Entry(dt.date().isoformat(),model_name(model),sum(parts),parts if min(parts)>=0 else None,cost,platform='OpenAI' if app in ('gpt','openai','chatgpt') else '')
@@ -844,7 +900,7 @@ def workbuddy():
                 continue
             sid, ts = obj.get('sessionId'), obj.get('timestamp')
             dt = stamp(ts)
-            if not dt or (year and dt.year != year) or not isinstance(sid, str) or not sid:
+            if not in_period(dt) or not isinstance(sid, str) or not sid:
                 continue
             req = pd.get('conversationRequestId')
             if not isinstance(req, str) or not req:
@@ -896,7 +952,7 @@ REGISTRY = [
  ('antigravity','Antigravity','每个会话只读一份 transcript，按步骤去重。含检查点、缓存读取和本机 T3 的 Antigravity 记录。',antigravity),
  ('claude','Claude Code','按消息 ID 合并内容块。明细缺失的日期使用 CC Switch 的 Claude 日汇总。',claude),
  ('gemini','Gemini CLI','使用本地聊天记录和 CC Switch 的 Gemini 缺失日汇总，跳过无用量的 a2a-server 占位记录。',gemini),
- ('cursor','Cursor','读取编辑器本地消息计数，缺少日期时仅使用起止年份一致的会话索引。',cursor),
+ ('cursor','Cursor','读取编辑器本地消息计数，缺少日期时仅使用起止日期都在统计期内的同年会话索引。',cursor),
  ('opencode','OpenCode','合并 SQLite 与旧版 JSON 消息，按消息 ID 去重。',opencode),
  ('zcode','ZCode','读取会话消息中的总量，跳过重复的请求表与轮次表。',lambda:opencode(True)),
  ('deepseek','DeepSeek','使用本机 CLI 会话汇总，按创建日归档。',deepseek),
@@ -926,10 +982,10 @@ if (args.usage or args.independent_usage) and not selected.intersection({'all','
 try:
     imports,independent=read_exports(args.usage,args.independent_usage,year,stamp,stats)
 except (OSError,ValueError,TypeError,OverflowError,RecursionError,csv.Error):
-    parser.error('请检查每份用量文件的 UTF-8 编码、格式、请求编号冲突和所选年份的有效用量。原文件未上传。')
+    parser.error('请检查每份用量文件的 UTF-8 编码、格式、请求编号冲突和统计期内的有效用量。原文件未上传。')
 if stats:
     diagnosis['files']=dict(stats)
-loaded=read_ledger(home)
+loaded=read_ledger(home,period)
 ledger=loaded[1]
 for key,name,note,reader in REGISTRY:
     if 'all' not in selected and key not in selected:
@@ -942,6 +998,8 @@ for key,name,note,reader in REGISTRY:
     if source.days:
         sources.append(source.summary())
         for row in sources[-1]['daily']:
+            if period and not period['start'] <= row['date'] <= period['end']:
+                raise ValueError('日汇总超出统计期')
             if row['tokens'] != sum(row['models'].values()):
                 raise ValueError('日汇总与模型分布不一致')
 sources=[s for s in sources if s['tokens']>0]
@@ -966,7 +1024,7 @@ totals=dict(tokens=sum(quality.values()),sessions=sum(s['sessions'] for s in sou
             activeDays=len(daily),longestStreak=streak(days),firstDay=daily[0]['date'],lastDay=daily[-1]['date'],
             projects=len(projects)-int('目录未标明' in projects))
 assert totals['tokens']==sum(x['tokens'] for x in daily)==sum(models.values())==sum(projects.values())==sum(s['tokens'] for s in sources)
-meta=dict(source='multi',schema='ai-wrapped/multi-v3',demo=False,year=year,generatedAt=datetime.now(timezone.utc).isoformat(),
+meta=dict(source='multi',schema='ai-wrapped/multi-v3',demo=False,year=year,period=period,generatedAt=datetime.now(timezone.utc).isoformat(),
           tz=datetime.now().astimezone().tzname(),sources=sources,reconciliation=diagnosis)
 result=dict(meta=meta,totals=totals,daily=daily,quality=quality,models=ranks(models),projects=ranks(projects))
 # Apply the same disclosure rules as the HTML builder before any disk write.

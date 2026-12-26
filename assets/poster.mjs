@@ -1,10 +1,10 @@
 // Jan 1 is at 12 o'clock, then one ray per calendar day clockwise.
 // The muted common track is decorative. Only positive records add a lit ray.
 // Length above the common track uses a square-root scale relative to the peak.
-function pmoDayDial({cx,cy,r,year,activeDays,days}) {
+function pmoDayDial({cx,cy,r,year,period,activeDays,days}) {
   const y=Number(year), x=Number(cx), z=Number(cy), radius=Number(r);
   if(![x,z,radius].every(Number.isFinite) || radius<=0 || !Number.isInteger(y) || y<1000 || y>9999)return '';
-  const first=Date.UTC(y,0,1), count=(Date.UTC(y+1,0,1)-first)/86400000;
+  const first=Date.UTC(y,0,1), count=period?1+(Date.parse(period.end)-first)/86400000:(Date.UTC(y+1,0,1)-first)/86400000;
   const values=new Float64Array(count);
   for(const row of Array.isArray(days)?days:[]){
     const d=row?.date, n=Number(row?.tokens);
@@ -74,7 +74,7 @@ export function posterSvg(sub, format='mobile', rank=null, code=null) {
 
   const scope=sub.sources?.length===1?sub.sources[0]:sub.sources?.length?sub.sources.length+' 个工作台':'全部工作台';
   const title=sub.year+' AI 个人年度使用报告';
-  const dates=sub.range.map(d=>d.slice(5).replace('-','.')).join(' — ');
+  const dates=(sub.period?'统计期 ':'')+(sub.period?[sub.period.start,sub.period.end]:sub.range).map(d=>d.slice(5).replace('-','.')).join(' — ');
   const name=(sub.nickname||'').trim()+(rank?.rank?'  #'+number(rank.rank):'');
   const model=String(sub.mainModel||'模型未标明').replace(/^gpt-/,'GPT-');
   const modelLabel=model==='模型未标明'?'模型信息':sub.modelShare?.[0]?.model==='模型未标明'?'已识别首位':'主力模型';
@@ -85,7 +85,7 @@ export function posterSvg(sub, format='mobile', rank=null, code=null) {
   const size=Math.min(wide?212:206,(col-(unit?255:178))/(.55*amount.length));
   const tokens=`<text x="${wide?x-8:mid}" y="${wide?461:509}" text-anchor="${align}" font-weight="700"><tspan font-size="${size}" letter-spacing="-0.048em" fill="${ink}">${xml(amount)}</tspan>${unit?`<tspan dx="21" font-size="72" fill="#6af1cd">${unit}</tspan>`:''}<tspan dx="16" font-weight="600" font-size="${wide?40:47}" fill="${muted}">Tokens</tspan></text>`;
   const cx=wide?1400:540,cy=wide?554:1081,r=wide?413:359;
-  const dial=pmoDayDial({cx,cy,r,year:sub.year,activeDays:T.activeDays,days:sub.days});
+  const dial=pmoDayDial({cx,cy,r,year:sub.year,period:sub.period,activeDays:T.activeDays,days:sub.days});
   const rings=Array.from({length:34},(_,i)=>`<circle cx="${cx}" cy="${cy}" r="${r+36+i*40}" fill="none" stroke="#9cbaff" opacity=".073" stroke-width="1.3"/>`).join('');
   const from=wide?681:1496, to=wide?860:1698;
   const rule=y=>rect(x,y,col,1.7,'#ffffff38');

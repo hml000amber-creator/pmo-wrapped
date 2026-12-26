@@ -370,7 +370,7 @@ const seqLegend = (a = '少', b = '多') => `<div class="legend" style="justify-
 /* ================= charts ================= */
 const usageHint = (R,d) => R.multi ? (d.snapshot ? '含会话汇总 '+fT(d.snapshot) : '按记录日统计') : `${d.prompts} 条指令 · ${d.sessions} 次会话`;
 function ringChart(R, D, { size = 560, labels = true } = {}) {
-  const year = D.year, N = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365, c = size / 2, r0 = size * .235, L = size * .2;
+  const year = D.year, N = R.meta.period ? 1+(Date.parse(R.meta.period.end)-Date.parse(R.meta.period.start))/864e5 : (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365, c = size / 2, r0 = size * .235, L = size * .2;
   if(!R.daily.length){
     const ratio=R.totals.activeDays/N;
     const ticks=Array.from({length:N},(_,i)=>{
@@ -378,7 +378,7 @@ function ringChart(R, D, { size = 560, labels = true } = {}) {
       const lit=i<R.totals.activeDays, end=r0+(lit?L*.72:L*.4);
       return `<line x1="${c+x*r0}" y1="${c+y*r0}" x2="${c+x*end}" y2="${c+y*end}" stroke="${lit?'var(--accent)':'var(--line-2)'}" stroke-width="1.8"/>`;
     }).join('');
-    return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="活跃日占全年 ${fPct(ratio)}">${ticks}<text x="50%" y="50%" text-anchor="middle" style="font-size:58px;font-weight:700;fill:var(--ink)">${R.totals.activeDays}</text><text class="ax" x="50%" y="56%" text-anchor="middle" style="font-size:15px">活跃天数</text></svg>`;
+    return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="活跃日占统计期 ${fPct(ratio)}">${ticks}<text x="50%" y="50%" text-anchor="middle" style="font-size:58px;font-weight:700;fill:var(--ink)">${R.totals.activeDays}</text><text class="ax" x="50%" y="56%" text-anchor="middle" style="font-size:15px">活跃天数</text></svg>`;
   }
   const map = new Map(R.daily.map((d) => [d.date, d])), max = Math.max(...R.daily.map((d) => d.tokens), 1), sc = qscale(R.daily.map((d) => d.tokens));
   let bars = '', dots = '', peak = null; const sw = size / 560 * 1.7;
@@ -412,6 +412,7 @@ function calendarRange(R, D, from, to) {
   const p = 15, cell = 12, left = 30, top = 20; let cells = '', mon = '';
   for (let i = 0; i < N; i++) {
     const dt = new Date(year, from, 1 + i), idx = i + off, col = Math.floor(idx / 7), row = idx % 7, d = map.get(dk(dt));
+    if (R.meta.period && dk(dt)>R.meta.period.end) break;
     if (dt.getDate() === 1) mon += `<text class="ax" x="${left + col * p}" y="11">${dt.getMonth() + 1}月</text>`;
     cells += `<rect x="${left + col * p}" y="${top + row * p}" width="${cell}" height="${cell}" rx="3" fill="${d ? SEQ[sc(d.tokens)] : SEQ[0]}" ${dt > last ? 'opacity=".4"' : ''} ${d ? tip(`${dk(dt)} ${WD[row]}`, fT(d.tokens) + ' tokens', usageHint(R,d)) : tip(`${dk(dt)} ${WD[row]}`, dt > new Date() ? '尚未到来' : '无记录', '')} class="mk"/>`;
   }
@@ -420,7 +421,7 @@ function calendarRange(R, D, from, to) {
 }
 function buckets(R) {
   if(!R.daily.length)return {unit:'月',items:Object.entries(R.modelByMonth).sort().map(([label,models])=>({label,models,tick:+label.slice(-2)+'月',tokens:sum(Object.values(models))}))};
-  const ds = R.daily, first = pd(ds[0].date), last = pd(ds[ds.length - 1].date), span = Math.round((last - first) / 864e5) + 1, map = new Map(ds.map((d) => [d.date, d])), out = [];
+  const ds = R.daily, first = pd(R.meta.period?.start||ds[0].date), last = pd(R.meta.period?.end||ds[ds.length - 1].date), span = Math.round((last - first) / 864e5) + 1, map = new Map(ds.map((d) => [d.date, d])), out = [];
   const add = (b, d) => { if (!d) return; b.tokens += d.tokens; b.prompts += d.prompts; b.sessions += d.sessions; for (const k in d.models) b.models[k] = (b.models[k] || 0) + d.models[k]; };
   if (span <= 70) {
     const step = Math.ceil(span / 8);
@@ -429,7 +430,7 @@ function buckets(R) {
   }
   const start = new Date(first.getFullYear(), first.getMonth(), first.getDate() - ((first.getDay() + 6) % 7)); let lastM = -1;
   for (let w = new Date(start); w <= last; w = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7)) {
-    const b = { label: md(w) + ' 当周', tick: '', tokens: 0, prompts: 0, sessions: 0, models: Object.create(null) };
+    const b = { label: md(w<first?first:w) + ' 当周', tick: '', tokens: 0, prompts: 0, sessions: 0, models: Object.create(null) };
     for (let i = 0; i < 7; i++) { const dt = new Date(w.getFullYear(), w.getMonth(), w.getDate() + i); if (dt.getDate() <= 7 && dt.getMonth() !== lastM && dt.getFullYear() === first.getFullYear() && !b.tick) { b.tick = (dt.getMonth() + 1) + '月'; lastM = dt.getMonth(); } add(b, map.get(dk(dt))); }
     out.push(b);
   }
@@ -709,13 +710,13 @@ function build(R,raw=null) {
       card({span:8,title:'按月累计用量',body:colChart(monthly,{key:'v',W:720,H:210}),table:{cols:['月份','累计 tokens'],rows:monthly.map(m=>[m.label,fI(m.v)])}})+
       card({span:4,body:`<div class="divide">${stat('活跃天数',T.activeDays,'天')}${stat('最长连续活跃',T.longestStreak,'天')}${noData('未公开逐日日历与里程碑')}</div>`}));
   }else{
-  let cum = 0; const dmap = new Map(R.daily.map((d) => [d.date, d])), cp = [], f0 = pd(T.firstDay), stepT = Math.max(1, Math.ceil(D.spanDays / 7)); let lastM = -1;
-  for (let i = 0; i < D.spanDays; i++) { const dt = new Date(f0.getFullYear(), f0.getMonth(), f0.getDate() + i), d = dmap.get(dk(dt)); cum += d ? d.tokens : 0; let tick = ''; if (D.spanDays > 70) { if (dt.getDate() === 1 || i === 0) { if (dt.getMonth() !== lastM) { tick = (dt.getMonth() + 1) + '月'; lastM = dt.getMonth(); } } } else if (i % stepT === 0) tick = md(dt); cp.push({ label: dk(dt), v: cum, tick }); }
+  let cum = 0; const dmap = new Map(R.daily.map((d) => [d.date, d])), cp = [], f0 = pd(R.meta.period?.start||T.firstDay), displayDays = 1 + Math.round((pd(R.meta.period?.end||T.lastDay)-f0)/864e5), stepT = Math.max(1, Math.ceil(displayDays / 7)); let lastM = -1;
+  for (let i = 0; i < displayDays; i++) { const dt = new Date(f0.getFullYear(), f0.getMonth(), f0.getDate() + i), d = dmap.get(dk(dt)); cum += d ? d.tokens : 0; let tick = ''; if (displayDays > 70) { if (dt.getDate() === 1 || i === 0) { if (dt.getMonth() !== lastM) { tick = (dt.getMonth() + 1) + '月'; lastM = dt.getMonth(); } } } else if (i % stepT === 0) tick = md(dt); cp.push({ label: dk(dt), v: cum, tick }); }
   const ms = [1e8, 5e8, 1e9, 5e9, 1e10, 5e10, 1e11].filter((m) => m < T.tokens * .93).slice(-3).map((m) => { const i = cp.findIndex((p) => p.v >= m); return { i, label: `突破 ${fT(m)} · ${md(cp[i].label)}` }; });
   h += chapter('01', 'rhythm', '节奏', `${T.activeDays} 个用量日，归档峰值在 ${md(D.busiest.date)}`,
     card({span:5,title:'年度用量年轮',sub:'每根射线代表一天，长度反映当天的用量',body:ringChart(R,D)})+
     card({span:7,title:'协作记录',body:yearNotes(R,D)})+
-    card({ span: 12, title: '全年日历', sub:multi?`${fI(T.activeDays)} 个用量日${sum(R.daily,d=>d.prompts)?' · '+fI(sum(R.daily,d=>d.prompts))+' 条同日指令':''}，颜色越深用量越多`:'每个方格是一天，颜色越深当天归档用量越多', body: D.spanDays>366?(PUBLIC?[String(R.meta.year)]:[...new Set(R.daily.map(d=>d.date.slice(0,4)))]).map(y=>'<h4>'+y+' 年</h4>'+calendar(R,{...D,year:+y})).join(''):calendar(R, D), table: { cols: ['日期', 'tokens', '指令', '会话', 'AI 行动轮次'], rows: R.daily.map((d) => [d.date, fI(d.tokens), d.prompts||'—', d.sessions||'—', fI(d.turns||null)]) } }) +
+    card({ span: 12, title: '统计期日历', sub:multi?`${fI(T.activeDays)} 个用量日${sum(R.daily,d=>d.prompts)?' · '+fI(sum(R.daily,d=>d.prompts))+' 条同日指令':''}，颜色越深用量越多`:'每个方格是一天，颜色越深当天归档用量越多', body: D.spanDays>366?(PUBLIC?[String(R.meta.year)]:[...new Set(R.daily.map(d=>d.date.slice(0,4)))]).map(y=>'<h4>'+y+' 年</h4>'+calendar(R,{...D,year:+y})).join(''):calendar(R, D), table: { cols: ['日期', 'tokens', '指令', '会话', 'AI 行动轮次'], rows: R.daily.map((d) => [d.date, fI(d.tokens), d.prompts||'—', d.sessions||'—', fI(d.turns||null)]) } }) +
     card({ span: 8, title: `每${B.unit} token 消耗`, sub: '柱高 = 当期全部 tokens（含缓存读写）', body: colChart(B.items, { W: 760, H: 350, tipExtra: (it) => `${it.prompts||"—"} 条指令 · ${it.sessions||"—"} 会话日` }), table: { cols: [B.unit, 'tokens', '指令', '会话日'], rows: B.items.map((b) => [b.label, fI(b.tokens), b.prompts||'—', b.sessions||'—']) } }) +
     card({ span: 4, body: `<div class="divide">${stat('最长连续活跃', T.longestStreak, '天', `止于 ${T.streakEnd}`, 'big')}${stat('归档峰值', md(D.busiest.date), '', `${fT(D.busiest.tokens)} tokens · ${D.busiest.prompts||"—"} 条指令`)}${stat('周末仍在线', multi&&!T.timed?'—':fPct(D.weekend, 0), '', '周六日发出的指令占比')}</div>` }) +
     card({ span: 12, title: '累计曲线与里程碑', sub: '全部 tokens 的累计值', body: lineChart('cum', cp, { W: 1100, H: 250, marks: ms }), table: { cols: ['日期', '累计 tokens'], rows: cp.map((p) => [p.label, fI(p.v)]) } }));
@@ -1005,7 +1006,7 @@ function sourceChapter(R) {
     return [s.name,fI(s.tokens),sourceShare(s.tokens/total),s.sessions?fI(s.sessions):'—',s.subagents?fI(s.subagents):'—',PUBLIC?s.range.join(' 至 '):ds[0].date+' 至 '+ds.at(-1).date];
   });
   return chapter('＋','sources','工作台',scope+'合计 '+fI(total)+' Tokens',
-    card({title:'用量与覆盖区间',body:matrix(['来源','Tokens','占比','主会话','子线程','用量日期'],workRows)})+
+    card({title:'用量与覆盖区间',sub:R.meta.period?`统计期 ${R.meta.period.start} 至 ${R.meta.period.end} · 有用量的首末日 ${R.totals.firstDay} 至 ${R.totals.lastDay}${R.meta.generatedAt?' · 生成于 '+new Date(R.meta.generatedAt).toLocaleString('zh-CN',{hour12:false}):''}`:'',body:matrix(['来源','Tokens','占比','主会话','子线程','用量日期'],workRows)})+
     accounting(R)+
     card({span:7,title:'数据精度',sub:'历史日汇总包含代理补差和导入用量',body:segBar(Object.entries(R.quality).map(([name,value])=>({name,value})),{thin:true,legendCol:true,fmt:fI})})+
     card({span:5,title:'主会话和子线程',sub:'子线程用量已计入合计',body:segBar([{name:'主会话及未区分记录',value:total-sub},{name:'已标记的子线程',value:sub}],{thin:true,legendCol:true,fmt:fI})})+
@@ -1092,6 +1093,7 @@ function payload(opts) { return makePayload(opts,state,DATASETS[cur],PUBLIC); }
 function refreshPosters(){
   const data=payload({kw:!!$('#poster-kw')?.checked});
   data.nickname=CONFIG.nick;
+  data.period=state.R.meta.period;
   data.days=state.R.daily.map(({date,tokens})=>({date,tokens}));
   data.personaLine=state.D.persona.line;
   if(state.R.meta.demo)data.nickname='示例数据';

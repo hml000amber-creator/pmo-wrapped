@@ -47,12 +47,12 @@ function regionChapter(R,D){
   return chapter('PMO','regions','使用分布','国内外平台与模型',card({body:'<div id="region-body">'+regionBody(R)+'</div>'}));
 }
 function hero(R,D) {
-  const t=R.totals,p=fP(t.tokens),dates=[t.firstDay,t.lastDay];
+  const t=R.totals,p=fP(t.tokens),dates=R.meta.period?[R.meta.period.start,R.meta.period.end]:[t.firstDay,t.lastDay];
   const cells=[['活跃天数',t.activeDays],['主会话',t.sessions],['项目数',t.projects],['最长连击 · 天',t.longestStreak]];
   return `<section class="cover">${coverAura()}<div class="wrap"><div class="mast">
     <div class="mastcopy">
     <div class="yr" data-year="${D.year}">${D.year}</div><h1>AI 个人年度使用报告</h1>
-    <div class="byline"><button id="by" title="修改署名">${esc(CONFIG.nick||'添加昵称')} <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 16-1 5 5-1L21 7l-4-4zm10-10 4 4"/></svg></button><span>${dates.join(' — ').replaceAll('-','.')}</span></div>
+    <div class="byline"><button id="by" title="修改署名">${esc(CONFIG.nick||'添加昵称')} <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 16-1 5 5-1L21 7l-4-4zm10-10 4 4"/></svg></button><span>统计期 ${dates.join(' — ').replaceAll('-','.')}</span></div>
     <div class="actions"><a class="btn primary" href="#share"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3"/></svg>年度海报</a><button class="btn" id="printnow">导出 PDF</button>
     <button id="pmo-motion" type="button" aria-label="关闭动效"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 11v2m4-6v10M12 3v18m5-14v10m4-6v2"/><path class="muteline" d="M3 3l18 18"/></svg></button></div></div>
     ${tideUI(R)}</div>
@@ -64,7 +64,7 @@ function yearNotes(R,D){
   const t=R.totals;
   const s=R.meta.sources.slice().sort((x,y)=>y.tokens-x.tokens)[0];
   const notes=[
-    [t.activeDays+' 天有用量记录','平均每个活跃日使用 '+fT(t.tokens/t.activeDays)+' Tokens。最长连续活跃 '+t.longestStreak+' 天，持续到 '+md(t.streakEnd||t.lastDay)+'。'],
+    [t.activeDays+' 天有用量记录','首笔记录在 '+md(t.firstDay)+'，末笔在 '+md(t.lastDay)+'。平均每个活跃日使用 '+fT(t.tokens/t.activeDays)+' Tokens。最长连续活跃 '+t.longestStreak+' 天，持续到 '+md(t.streakEnd||t.lastDay)+'。'],
     [md(D.busiest.date)+' 是归档用量最高的一天','当日归档 '+fT(D.busiest.tokens)+' Tokens，占总量的 '+fPct(D.busiest.tokens/t.tokens)+'。跨日会话按来源的记录日期归档。'],
     [s.name+' 占用量的 '+fPct(s.tokens/t.tokens),t.timed?'在带时间的指令样本中，'+D.peakHour+' 时到 '+D.peakHour+' 时 59 分的指令最多。':'共记录 '+fI(t.tokens)+' Tokens，未记录的时段留空。']
   ];
@@ -118,7 +118,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#pmo-motion')){motion
 function journey(R){
   const rows=R.daily.filter(d=>d.tokens>0);
   if(!rows.length)return [];
-  const byDay=new Map(rows.map(d=>[d.date,d.tokens])),start=pd(rows[0].date),last=pd(rows.at(-1).date);
+  const byDay=new Map(rows.map(d=>[d.date,d.tokens])),start=pd(R.meta.period?.start||rows[0].date),last=pd(R.meta.period?.end||rows.at(-1).date);
   let cumulative=0,monthTotal=0;
   const data=[];
   for(const dt=new Date(start);dt<=last;dt.setDate(dt.getDate()+1)){
@@ -424,7 +424,7 @@ function bindTide(R){
 
 function personaPanel(R,D){
   const p=D.persona;
-  const dial=pmoDayDial({cx:400,cy:400,r:396,year:D.year,activeDays:R.totals.activeDays,days:R.daily});
+  const dial=pmoDayDial({cx:400,cy:400,r:396,year:D.year,period:R.meta.period,activeDays:R.totals.activeDays,days:R.daily});
   const name=PUBLIC?.nickname||CONFIG.nick||'我';
   const caption=R.daily.some(d=>d.tokens>0)?'从 1 月 1 日顺时针读，亮线越长，当天用量越高。':'逐日用量未公开，仅显示活跃天数。';
   const line=esc(p.line).replace('，其中','，<br class="character-break">其中');

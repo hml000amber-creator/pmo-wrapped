@@ -29,6 +29,25 @@ function projectStats(rows, sets) {
   return {count:list.length,bins:bins.map(b=>b.count),monthly};
 }
 
+// Never trim a finished summary. Its totals, projects and sessions cannot be split safely.
+export function applyPeriod(data,year) {
+  const start=year+'-01-01',end=year===2026?'2026-12-27':year+'-12-31';
+  const period=data.meta.period;
+  if(period&&(period.start!==start||period.end!==end))return false;
+  if(!period&&year===2026){
+    const generated=new Date(data.meta.generatedAt);
+    if(!Number.isFinite(generated.getTime())||generated>=new Date(2026,11,28))return false;
+  }
+  const within=d=>typeof d==='string' && /^\d{4}-\d\d-\d\d$/.test(d) && d>=start && d<=end
+    && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+  for(const group of [data,...(data.meta.sources||[])]){
+    if(group.daily?.some(row=>!within(row.date)))return false;
+    if(group.totals&&![group.totals.firstDay,group.totals.lastDay].every(within))return false;
+  }
+  data.meta.period={start,end};
+  return true;
+}
+
 export function protect(data) {
   const sources=(data.meta??={}).sources||[];
   const groups=[data,...sources];

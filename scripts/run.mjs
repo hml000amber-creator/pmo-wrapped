@@ -3,7 +3,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
-import {protect} from './privacy.mjs';
+import {protect,applyPeriod} from './privacy.mjs';
 import {crossView,derive,makePayload} from '../assets/share-data.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
@@ -53,6 +53,7 @@ if(!v.data){
 }
 if(raw?.meta?.schema!=='ai-wrapped/multi-v3'||raw.meta.demo!==false||Number(raw.meta.year)!==year||
  !raw.daily?.length||raw.daily.some(d=>!d.date.startsWith(year+'-')))stop('需要与所选年份一致的本机 multi-v3 数据。');
+if(!applyPeriod(raw,year))stop('汇总日期超出或无法核实统计期，请去掉 --data 后重新提取日志。');
 raw=protect(raw);
 const measured=raw.meta.sources.filter(s=>s.tokens>0);
 const total=raw.totals.tokens;
@@ -82,4 +83,4 @@ for(const [mark,value] of Object.entries(blocks)){
  html=html.replace(mark,()=>value);
 }
 write('report.html',html);
-console.log(JSON.stringify({folder,year,totals:raw.totals,quality:raw.quality,sources:raw.meta.sources.map(({name,tokens,errors})=>({name,tokens,errors})),reconciliation:raw.meta.reconciliation,preview:sharing,submitted:false},null,2));
+console.log(JSON.stringify({folder,year,period:raw.meta.period,totals:raw.totals,quality:raw.quality,sources:raw.meta.sources.map(({name,tokens,errors})=>({name,tokens,errors})),reconciliation:raw.meta.reconciliation,preview:sharing,submitted:false},null,2));

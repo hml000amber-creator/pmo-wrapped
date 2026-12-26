@@ -1,7 +1,8 @@
 function pmoPrint(R,D){
   const t=R.totals, yr=D.year, total=t.tokens;
   const tail=s=>s.replaceAll('-','.');
-  const span=tail(t.firstDay)+' — '+tail(t.lastDay);
+  const actual=tail(t.firstDay)+' — '+tail(t.lastDay);
+  const span=R.meta.period?tail(R.meta.period.start)+' — '+tail(R.meta.period.end):actual;
   const nick=esc(CONFIG.nick||'我的年度回顾');
   const short=(s,n=24)=>esc(Array.from(s).length>n?Array.from(s).slice(0,n-1).join('')+'…':s);
   const months=Array.from({length:12},(_,i)=>R.daily.filter(d=>+d.date.slice(5,7)===i+1).reduce((a,d)=>a+d.tokens,0));
@@ -21,7 +22,7 @@ function pmoPrint(R,D){
     <div class="ppowner"><i></i>${nick}　·　${esc(D.persona.title)}</div>
     <p class="ppcaption">${esc(D.persona.line)}</p>
     ${art}
-    <div class="ppsum"><span>年度用量　/　TOKENS</span><strong>${fT(total)}</strong><p>${fI(total)} Tokens　 ·　${span}</p></div>
+    <div class="ppsum"><span>年度用量　/　TOKENS</span><strong>${fT(total)}</strong><p>${fI(total)} Tokens　 ·　统计期 ${span}</p></div>
     ${cells([['活跃天数',fI(t.activeDays),'天'],['最长连续活跃',fI(t.longestStreak),'天'],['主会话',t.sessions?fI(t.sessions):'—',t.sessions?'次':''],['项目数',t.projects?fI(t.projects):'—',t.projects?'个':'']])}`);
   const chart=months.map((v,i)=>`<div><div class="ppcol"><i style="height:${v?Math.max(1,v/max*100):0}%;${v===max?'background:#126b75':''}"></i></div><span>${i+1}月</span></div>`).join('');
   const ticks=months.map((n,i)=>`<div><span>${i+1} 月</span><b>${n?fT(n):'—'}</b></div>`).join('');
@@ -50,6 +51,6 @@ function pmoPrint(R,D){
     <h3>用量占比 <small>各列最多展示五项</small></h3>
     <div class="pppair">${rank(plat,'平台')}${rank(models,'模型')}</div>
     ${note('如何理解两组数据','一个平台可以调用多个模型，两组数字不能相加。缺少可靠归属的信息单列为未归类。横线表示没有可核验记录。')}
-    <div class="ppmethod">统计范围　${span}　·　${R.meta.sources.length} 个用量来源。<br>合计含已记录的缓存与子线程用量。仅覆盖本次读取或导入的记录，无法代表全部账号的账单。</div>`);
+    <div class="ppmethod">用量记录首末日　${actual}　·　${R.meta.sources.length} 个用量来源。<br>合计含已记录的缓存与子线程用量。仅覆盖本次读取或导入的记录，无法代表全部账号的账单。</div>`);
   return p1+p2+p3;
 }

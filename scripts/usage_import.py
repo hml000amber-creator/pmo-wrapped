@@ -1,6 +1,7 @@
 """Read user-selected API exports. Never serialize provider or request identifiers."""
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 import csv
 import hashlib
@@ -16,6 +17,11 @@ MAX_TOKENS = 10**13
 
 from pathlib import Path
 PLATFORMS=json.loads((Path(__file__).resolve().parent.parent/'assets'/'platforms.json').read_text(encoding='utf-8'))
+def report_period(year):
+    if year is None:
+        return None
+    return dict(start=f'{year}-01-01',end=f'{year}-12-27' if year==2026 else f'{year}-12-31')
+
 def standard(value):
     return re.sub(r'[\s._-]+','',str(value or '').casefold())
 CATALOG={standard(alias):name for group in PLATFORMS.values() for name,aliases in group.items() for alias in [name,*aliases]}
@@ -50,6 +56,7 @@ class Entry:
     usd: Decimal = None
     request: str = ''
     platform: str = ''
+    last_day: str = ''
 
 def first(row,*keys):
     return next((row[k] for k in keys if row.get(k) not in ('',None)),None)
@@ -79,7 +86,9 @@ def entry(row,stamp):
         return None
     if re.fullmatch(r'\d{3}',str(d.get('status',''))) and not 200<=int(d['status'])<300:
         return None
-    when = first(d,'date','day','starttime','starttimeiso','timestamp','createdat','created','time','日期','时间','请求时间')
+    # A bucket start or a request timestamp takes precedence over its
+    # provider's precomputed calendar day, which may use another timezone.
+    when = first(d,'starttime','starttimeiso','timestamp','createdat','created','请求时间','time','时间','date','day','日期')
     dt = stamp(when)
     if not dt or dt.year<1970:
         raise ValueError()
@@ -119,7 +128,16 @@ def entry(row,stamp):
     if not rid and isinstance(usage,dict):
         rid = d.get('id')
     platform = CATALOG.get(standard(first(d,'platform','平台','平台名称','provider','服务商','工作台','供应商')), '')
-    return Entry(dt.date().isoformat(),model,total,parts,usd,str(rid or '').strip(),platform)
+    # Usage API buckets have an exclusive end. Never assign a bucket that
+    # extends past the cutoff entirely to its start day.
+    last_day=''
+    end=first(d,'endtime','endtimeiso')
+    if end is not None and first(d,'starttime','starttimeiso') is not None:
+        until=stamp(end)
+        if not until or until<dt:
+            raise ValueError()
+        last_day=max(dt,until-timedelta(microseconds=1)).date().isoformat()
+    return Entry(dt.date().isoformat(),model,total,parts,usd,str(rid or '').strip(),platform,last_day)
 
 def rows(path):
     with path.open(encoding='utf-8-sig',newline='') as fp:
@@ -148,8 +166,12 @@ def rows(path):
                         keys = ('platform','平台','平台名称','provider','服务商','工作台','供应商')
                         if not any(standard(k) in keys for k in item):
                             item.update({k:v for k,v in row.items() if standard(k) in keys})
-                        if not any(standard(k) in ('starttime','date','timestamp','日期','时间') for k in item):
+                        if 'start_time' in row and 'end_time' in row:
+                            item.update(start_time=row['start_time'],end_time=row['end_time'])
+                        elif not any(standard(k) in ('starttime','date','timestamp','日期','时间') for k in item):
                             item['start_time']=row.get('start_time',row.get('date'))
+                            if 'end_time' in row:
+                                item.setdefault('end_time',row['end_time'])
                         yield item
                     else:
                         yield None
@@ -158,6 +180,7 @@ def rows(path):
 
 def read_exports(files,independent,year,stamp,stats):
     """Merge overlapping summary files by maximum per day/series, requests by ID."""
+    period=report_period(year)
     digests=set()
     seen={}
     totals={}
@@ -187,10 +210,10 @@ def read_exports(files,independent,year,stamp,stats):
                 if not item:
                     stats['ignored']+=1
                     continue
-                if year and not item.day.startswith(str(year)+'-'):
+                valid+=1
+                if period and not (period['start']<=item.day<=(item.last_day or item.day)<=period['end']):
                     stats['outOfRange']+=1
                     continue
-                valid+=1
                 if item.request:
                     request_key = (item.platform,item.request)
                     if request_key in seen:
