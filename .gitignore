@@ -1,0 +1,13 @@
+# Local reports and statistics
+/pmo-*/
+/report.html
+/data.json
+/preview.json
+*.csv
+*.jsonl
+*.log
+*.pdf
+*.zip
+__pycache__/
+.DS_Store
+.env*

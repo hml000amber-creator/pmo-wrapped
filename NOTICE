@@ -1,0 +1,5 @@
+PMO前沿 · AI 个人年度使用报告 1.0
+统计、报告组件与可选排行榜兼容代码改编自 yaojingang 的 yao-wrapped-skill 0.14.0。
+https://github.com/yaojingang/yao-open-skills/tree/main/skills/yao-wrapped-skill
+原项目 MIT 许可见 LICENSE。二维码组件的许可保留在 assets/qrcode.mjs。
+PMO前沿标志来自用户提供的品牌素材，权利归原权利人所有，原代码许可证不覆盖品牌素材。

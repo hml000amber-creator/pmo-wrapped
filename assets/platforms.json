@@ -1,0 +1,7 @@
+{
+"国内":{
+"WorkBuddy":["腾讯WorkBuddy"],"CodeBuddy":["腾讯云代码助手"],"DeepSeek":["深度求索","deepseek-api"],"通义千问":["qwen","千问","阿里云百炼","dashscope","通义","Qwen Code"],"Kimi":["moonshot","月之暗面","kimi code"],"豆包":["doubao","ark","火山方舟","火山引擎"],"智谱":["glm","zhipu","bigmodel","智谱清言","z.ai"],"腾讯混元":["腾讯元宝","hunyuan","元宝"],"文心一言":["ernie","百度千帆","百度文心"],"MiniMax":["海螺","海螺AI"],"讯飞星火":["sparkdesk","星火"],"硅基流动":["siliconflow"],"QClaw":[],"ZCode":[],"TRAE 中国版":["trae-cn","trae国内版"],"飞书":["feishu","飞书智能伙伴"]},
+"国外":{
+"Codex":["openai codex"],"ChatGPT":[],"OpenAI":["openai api"],"Claude Code":[],"Claude":["anthropic","claude.ai"],"Cursor":[],"Gemini":["google","google ai studio","google gemini"],"Gemini CLI":[],"Antigravity":[],"GitHub Copilot":["copilot"],"Grok":["xai"],"Perplexity":[],"Mistral":[],"OpenRouter":[],"Windsurf":[],"Azure OpenAI":[],"Amazon Bedrock":["bedrock"],"Cohere":[],"Meta AI":["llama"],"TRAE 国际版":["trae-global"]},
+"未归类":{"Qoder":[],"OpenCode":[],"OpenClaw":[],"Goose":[],"Cline / Roo Code":[]}
+}

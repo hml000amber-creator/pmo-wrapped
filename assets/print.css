@@ -1,0 +1,80 @@
+@media print {
+ @page{size:210mm 297mm;margin:0}
+ html,body{width:210mm!important;min-height:0!important;max-width:none!important;height:auto!important;overflow:visible!important;display:block!important;margin:0!important;padding:0!important;background:white!important}
+ body>:not(#pmo-print),html::before,html::after,body::before,body::after{display:none!important}
+ body>#pmo-print{display:block!important;padding:0!important;margin:0!important;font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif;color:#182b64;font-variant-numeric:tabular-nums}
+ #pmo-print *{box-sizing:border-box;margin:0;padding:0;box-shadow:none!important;filter:none!important;backdrop-filter:none!important;animation:none!important;transform:none!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ #pmo-print .ppage{position:relative;width:210mm;height:calc(297mm - 1px);overflow:hidden;break-after:page;break-inside:avoid;padding:13mm 16mm;background:linear-gradient(150deg,#edf5ff 0,#fff 36%,#fff 88%,#f0f6ff)}
+ #pmo-print .ppage:last-child{break-after:auto}
+ #pmo-print .pphead,#pmo-print .ppfoot,#pmo-print h3,#pmo-print .ppticks div{display:flex;align-items:center;justify-content:space-between}
+ #pmo-print .pphead{height:15mm;font-size:12px;color:#405989;font-weight:600;letter-spacing:2px}
+ #pmo-print .pphead img{width:162px;height:auto}
+ #pmo-print .ppfoot{position:absolute;bottom:11mm;left:16mm;right:16mm;border-top:1px solid #c2d1e6;padding-top:12px;color:#586e91;font-size:12px}
+ #pmo-print .ppfoot b{color:#182b64;letter-spacing:1px}
+ #pmo-print .pp1{background:radial-gradient(ellipse at 100% 40%,#d9f1f0,transparent 45%),linear-gradient(145deg,#fff 8%,#eff5ff 50%,#fafaff 85%)}
+ #pmo-print .ppyear{font:800 116px/.98 Arial,sans-serif;letter-spacing:-7px;color:#3659c7;margin-top:43px}
+ #pmo-print h1{font:800 54px/1.3 "PingFang SC","Microsoft YaHei",sans-serif;color:#17295e;letter-spacing:0;margin:10px 0 15px}
+ #pmo-print .ppowner{display:flex;align-items:center;font-weight:600;font-size:22px;line-height:1.4;overflow-wrap:anywhere}
+ #pmo-print .ppowner i{width:42px;height:4px;margin-right:14px;background:linear-gradient(90deg,#22b18c,#528ced,#8738ae)}
+ #pmo-print .ppcaption{margin-top:8px;font-size:16px;color:#385884}
+ #pmo-print .ppribbon{margin:-14px -16mm 0;width:210mm;height:auto;display:block}
+ #pmo-print .ppsum{margin-top:-15px}
+ #pmo-print .ppsum span,#pmo-print .ppintro>span{color:#3b56ab;font-size:13px;font-weight:700;letter-spacing:2px}
+ #pmo-print .ppsum strong{display:block;font-size:60px;line-height:1.26;letter-spacing:-1.6px}
+ #pmo-print .ppsum p,#pmo-print .ppintro p{font-size:16px;color:#485e80}
+ #pmo-print .ppcells{display:grid;grid-template-columns:repeat(4,1fr);margin-top:30px;background:#172952;padding:22px 0;color:white;border-radius:6px}
+ #pmo-print .ppcells div{padding:0 16px;border-left:1px solid #4a5b7a}
+ #pmo-print .ppcells div:first-child{border:0}
+ #pmo-print .ppcells span{display:block;color:#c9d9f6;font-size:13px}
+ #pmo-print .ppcells b{display:block;font-weight:600;font-size:22px;line-height:1.3;margin-top:6px;letter-spacing:-.6px}
+ #pmo-print .ppcells small{font-size:13px;margin-left:4px}
+ /* Printed glass uses layered translucent fills so the text stays sharp in PDF. */
+ #pmo-print .pp2,#pmo-print .pp3{
+   --pp-glass:linear-gradient(125deg,rgba(255,255,255,.90),rgba(255,255,255,.48) 62%,rgba(246,250,255,.78));
+   --pp-edge:inset 0 1px 1px #fff,inset 0 -1px 2px #496fbe12,0 1px 2px #2343770c,0 8px 24px #3656860e;
+   --pp-rule:rgba(85,112,164,.16);
+   background:
+     radial-gradient(ellipse 60% 28% at 2% 43%,#b9e8faab,transparent),
+     radial-gradient(ellipse 62% 26% at 93% 58%,#dad0ffab,transparent),
+     radial-gradient(ellipse 60% 22% at 41% 77%,#ceecf784,transparent),
+     linear-gradient(158deg,#f2f7ff 0%,#fff 24%,#eaf1ff 54%,#f9fbff 81%,#fff);
+ }
+ #pmo-print .ppintro{margin:39px 0 22px}
+ #pmo-print h2{font-size:37px;line-height:1.4;color:#182b64;margin:7px 0 14px}
+ #pmo-print h3{font-size:19px;color:#182b64;padding:11px 2px 12px}
+ #pmo-print h3 small{font-size:12px;font-weight:500;color:#455d86}
+ #pmo-print .ppchart,#pmo-print .ppregion,#pmo-print .pprank,#pmo-print .pp2 .ppcells{
+   background:var(--pp-glass);border:1px solid #ffffffec;border-radius:21px;box-shadow:var(--pp-edge)!important;
+ }
+ #pmo-print .ppchart{display:grid;grid-template-columns:repeat(12,1fr);padding:22px 15px 12px;text-align:center;font-size:12px;color:#455b80}
+ #pmo-print .ppcol{height:152px;display:flex;align-items:flex-end;justify-content:center;background:repeating-linear-gradient(var(--pp-rule) 0 1px,transparent 1px 38px);border-bottom:1px solid #9fb5d8;margin-bottom:9px}
+ #pmo-print .ppcol i{
+   display:block;width:55%;border-radius:8px 8px 2px 2px;
+   background:linear-gradient(170deg,#82baff,#527dea 45%,#4553bf);
+   box-shadow:inset 0 1px 1px #ffffffba,inset 1px 0 2px #ffffff73,0 4px 10px #244bb729!important;
+ }
+ #pmo-print .ppcol i[style*="background"]{background:linear-gradient(170deg,#45d9c1,#039d96 47%,#096a7c)!important}
+ #pmo-print .ppticks{display:grid;grid-template-columns:repeat(4,1fr);gap:5px 12px;margin-top:14px;color:#495f86;font-size:13px}
+ #pmo-print .ppticks div{background:rgba(255,255,255,.52);padding:2px 12px;border-radius:8px;box-shadow:inset 0 1px #ffffffbf!important}
+ #pmo-print .ppticks b,#pmo-print .pprow b{color:#13285b}
+ #pmo-print .pp2 .ppcells{margin-top:20px;padding:19px 0;color:#152f67}
+ #pmo-print .pp2 .ppcells div{border-color:var(--pp-rule)}
+ #pmo-print .pp2 .ppcells span{color:#465e83}
+ #pmo-print .ppnote{margin-top:20px;padding:16px 20px;background:linear-gradient(112deg,#d9f4f2bd,#eff6ffcc 56%,#edeaffb8);border:1px solid white;border-radius:18px;font-size:14px;box-shadow:var(--pp-edge)!important}
+ #pmo-print .ppnote strong{font-size:17px;color:#14366a}
+ #pmo-print .ppnote p{margin-top:5px;color:#375474;line-height:1.8}
+ #pmo-print .ppmethod{margin-top:20px;color:#475f82;font-size:13px;line-height:1.8}
+ #pmo-print .pppair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:14px}
+ #pmo-print .ppregion,#pmo-print .pprank{padding:14px 17px 12px}
+ #pmo-print h4{font-size:15px;color:#233e73;margin-bottom:7px}
+ #pmo-print .pptrack{position:relative;display:flex;height:14px;border-radius:9px;overflow:hidden;margin:11px 0 10px;box-shadow:0 3px 7px #23477c19!important}
+ #pmo-print .pptrack::after{content:"";position:absolute;inset:0;background:linear-gradient(#ffffff70,#ffffff09 60%,#102d6921);border-radius:inherit}
+ #pmo-print .pprow,#pmo-print .pprankrow{display:grid;align-items:center;grid-template-columns:1fr 1.1fr .95fr;gap:8px;border-bottom:1px solid var(--pp-rule);text-align:right;font-size:13px;height:32px}
+ #pmo-print .pprow:last-child,#pmo-print .pprankrow:last-child{border-bottom:0}
+ #pmo-print .pprow span:first-of-type{text-align:left}
+ #pmo-print .pprow i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
+ #pmo-print .pprankrow{grid-template-columns:21px 1fr auto;text-align:left}
+ #pmo-print .pprankrow small{color:#3f5793;font-size:12px;text-align:center}
+ #pmo-print .pprankrow:first-of-type small{background:#365dc8;color:#fff;border-radius:7px;font-weight:600}
+ #pmo-print .pprankrow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
